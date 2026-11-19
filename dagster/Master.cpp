@@ -135,12 +135,13 @@ vector<Message*> Master::loop(const char* checkpoint_file) {
       VLOG(3) << "MASTER: terminate trigger true";
     }
     if (terminate_trigger) {// if the terminate_trigger is set, make sure all workers are polled before exit.
+      // polled: the worker is waiting on the master. Leave only when every worker is; until then the loop sends
+      // nothing (terminate_trigger), and receives the busy workers' messages, each of which reports within -j decisions.
       int i;
       VLOG(3) << "MASTER: poll exit loop";
       for (i=0; i<organiser->num_workers; i++)
         if (!(organiser->workers[i].polled)) break;
       if (i==organiser->num_workers) break;
-      break;
     }
 
     organiser->allocate_assignments(); // call the organisers function to arrange messages to workers

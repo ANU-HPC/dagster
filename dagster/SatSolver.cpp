@@ -594,8 +594,24 @@ SatSolver::~SatSolver() {
   for (int i = 1; i <= numSLSProcesses; i++)
     MPI_Send(&dummy, 0, MPI_INT, i, PREFIX_TAG, *communicator_sls);
   if (numSLSProcesses > 0) {
-    if (onGoingGet) 
+    if (onGoingGet)
       MPI_Win_unlock(lockedSLS, window);
+    // Until a helper reads the zero-length prefix it may send solutions, each with a blocking send, and it reaches
+    // MPI_Win_free (collective) only after its last send completes. Receive and discard everything the helpers send
+    // until each has sent its end-of-job marker, an empty message: after it, that helper sends nothing more for this
+    // job. Without this, a helper blocked in a send and this process waiting in MPI_Win_free deadlock.
+    int helpers_done = 0;
+    while (helpers_done < numSLSProcesses) {
+      if (sls_solution_request == NULL)
+        MPI_Irecv(sls_solution_buffer, sls_solution_buffer_size, MPI_INT, MPI_ANY_SOURCE, SLS_SOLUTION_TAG, *communicator_sls, &sls_solution_request);
+      MPI_Status status;
+      MPI_Wait(&sls_solution_request, &status);
+      sls_solution_request = NULL;
+      int recv_count = 0;
+      MPI_Get_count(&status, MPI_INT, &recv_count);
+      if (recv_count == 0)
+        helpers_done++;
+    }
     MPI_Win_free(&window);
   }
   if (sls_solution_request != NULL) {
@@ -675,7 +691,9 @@ int SatSolver::sls__get_solutions() {
           }
         }
         sls_novel_solution_count++;
-        sls_solution_request=NULL;
+        // The solution is now in vars, so the buffer is free: keep a receive posted. A helper sends its solutions with
+        // a blocking send, and one left without a receive could never reach MPI_Win_free at the end of the job.
+        MPI_Irecv(sls_solution_buffer, sls_solution_buffer_size, MPI_INT, MPI_ANY_SOURCE, SLS_SOLUTION_TAG, *communicator_sls, &sls_solution_request);
         return true; // found solution
       } else {
         VLOG(3) << "received solution from SLS " << status.MPI_SOURCE << " is NOT novel ";

@@ -932,6 +932,10 @@ int afsat_main(
     shutdown_prefix_request(&prefixRequest);
     VLOG(2) << "afsat " << world_rank << " prefix listener closed; python helper kept live for the next message";
 
+    // End-of-job marker: an empty message on the solution tag. The CDCL receives this helper's solutions until it
+    // arrives, so that no solution send is left blocked when both sides free the window.
+    MPI_Send(NULL, 0, MPI_INT, 0, SLS_SOLUTION_TAG, *communicator);
+
     MPI_Win_free(&window);
     VLOG(2) << "afsat " << world_rank << " cleaned up suggestion window";
 

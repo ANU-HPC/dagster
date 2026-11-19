@@ -238,6 +238,9 @@ int gnovelty_main(MPI_Comm *communicator, int suggestionSize, const string &advi
         steps = 0;
       }
     }
+    // End-of-job marker: an empty message on the solution tag. The CDCL receives this helper's solutions until it
+    // arrives, so that no solution send is left blocked when both sides free the window.
+    MPI_Send(NULL, 0, MPI_INT, 0, SLS_SOLUTION_TAG, *communicator);
     MPI_Request_free(&prefixRequest);
     delete[] prefix;
 
