@@ -346,6 +346,25 @@ int main(int argc, char **argv) {
   google::InstallFailureSignalHandler();
   command_line_arguments.load(argc, argv);
 
+  // One-sided windows, which the CDCL uses to read its helpers' suggestions (modes 1 and 2). Open MPI 2.0 to 4.1.x
+  // select osc/rdma, which names a window's node-local backing file by communicator id alone, and every CDCL-helper
+  // group creates its window on a communicator with the same id. Groups on one host then create, map and unlink one
+  // /dev/shm file: a helper whose file another group has already unlinked fails MPI_Win_allocate and the run aborts,
+  // and groups that mapped it in time silently share one window. Fixed in Open MPI 5.0 (open-mpi/ompi 9bcc823). On
+  // older versions use osc/sm, whose file name includes the creating rank, with pt2pt for groups that span hosts.
+  // Open MPI reads the setting at MPI_Init; one given to mpirun (--mca osc ...) or in the environment is kept. The
+  // version is that of the library the run loads (MPI_Get_library_version may be called before MPI_Init), since a
+  // build against 4.x can run with 5.x, which has no pt2pt component.
+#if defined(OPEN_MPI)
+  {
+    char library_version[MPI_MAX_LIBRARY_VERSION_STRING];
+    int version_length = 0, major_version = 0;
+    MPI_Get_library_version(library_version, &version_length);
+    if ((sscanf(library_version, "Open MPI v%d", &major_version) == 1) && (major_version >= 2) && (major_version < 5))
+      setenv("OMPI_MCA_osc", "sm,pt2pt", 0);
+  }
+#endif
+
   //initialise all the MPI stuff, find out MPI world rank and size
   MPI_Init(NULL, NULL);
   MPI_Comm_rank(MPI_COMM_WORLD, &world_rank);
