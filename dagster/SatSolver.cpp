@@ -100,7 +100,11 @@ if (command_line_arguments.opportunity_modulo!=0) {
 }
 
 // ADVICE_STATS: one log line with the decision sources and suggestion counters (verbosity 1: a source node can
-// report thousands of solutions).
+// report thousands of solutions). The counters belong to this solver, which serves one job and is replaced when the
+// worker takes the next one, and they accumulate over the job's solutions. Each solver logs a "job_end" line when it
+// is destroyed, so a worker's totals are the sum of its "job_end" lines plus its last line after the final
+// "job_end" (the job still running when the process was stopped). A "periodic" line every 2^16 decisions bounds
+// what a stopped process leaves uncounted.
 void SatSolver::log_advice_stats(const char* when) {
   long long total = stat_dec_conflict + stat_dec_suggest + stat_dec_vsids;
   VLOG(1) << "ADVICE_STATS " << when << " decisions=" << total << " from_conflict=" << stat_dec_conflict
@@ -203,7 +207,7 @@ int SatSolver::run(Message* m) {
     this->decisions++;
     if (advice_mode != 0 && communicator_sls != NULL && (this->decisions % ADVICE_PHASE_INTERVAL) == 0)
       apply_phase_advice();
-    if (((stat_dec_conflict + stat_dec_suggest + stat_dec_vsids) & ((1LL << 20) - 1)) == 0)
+    if (((stat_dec_conflict + stat_dec_suggest + stat_dec_vsids) & ((1LL << 16) - 1)) == 0)
       log_advice_stats("periodic");
     if (!decision)
       do { // decision/conflict
@@ -582,6 +586,7 @@ SatSolver::SatSolver(
 
 
 SatSolver::~SatSolver() {
+  log_advice_stats("job_end");
   if (numSLSProcesses>0)
     VLOG(5) << "signalling completion to SLS";
   // send a prefix length 0 to each process, informing them of completion
