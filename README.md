@@ -179,6 +179,8 @@ CLS helper bridge options:
 
 A minimal protocol-compatible script is included at `dagster/gnovelty/afsat_bridge_stub.py`.
 
+[CLS.md](CLS.md) covers running with CLS helpers, using AFSAT as the CLS: installing it, the flags, checking that the helpers are running, and known issues.
+
 An example invocation with these options is:
 
 ```
